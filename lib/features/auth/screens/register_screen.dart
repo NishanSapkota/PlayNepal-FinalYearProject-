@@ -20,17 +20,20 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
 
   bool _obscurePassword = true;
-  bool _obscureConfirm = true;
+  bool _obscureConfirmPassword = true;
   bool _acceptedTerms = false;
   bool _isLoading = false;
+
   String? _formError;
   String? _termsError;
 
@@ -41,30 +44,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _phoneController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+
     super.dispose();
   }
 
   Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
+
     setState(() {
       _formError = null;
       _termsError = AuthValidators.termsAccepted(_acceptedTerms);
     });
 
-    final formValid = _formKey.currentState!.validate();
-    if (!formValid || _termsError != null) {
+    final bool formIsValid = _formKey.currentState?.validate() ?? false;
+
+    if (!formIsValid || _termsError != null) {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+    });
+
     try {
-      final result = await widget.authService.register(
-        RegisterRequest(
-          fullName: _nameController.text,
-          email: _emailController.text,
-          phone: AuthValidators.toE164Nepal(_phoneController.text),
-          password: _passwordController.text,
-        ),
+      final RegisterRequest request = RegisterRequest(
+        fullName: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: AuthValidators.toE164Nepal(_phoneController.text.trim()),
+        password: _passwordController.text,
       );
+
+      final AuthResult result = await widget.authService.register(request);
 
       if (!mounted) return;
 
@@ -72,23 +82,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: AppColors.pitch,
-            content: Text('Account created. Please log in to continue.'),
+            content: Text('Account created successfully. Please log in.'),
           ),
         );
+
         Navigator.of(
           context,
-        ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+        ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
       } else {
-        setState(() => _formError = result.errorMessage);
+        setState(() {
+          _formError =
+              result.errorMessage ?? 'Registration failed. Please try again.';
+        });
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+
       setState(() {
-        _formError = 'Something went wrong. Please try again.';
+        _formError = 'Unable to connect to the server. Please try again.';
       });
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
@@ -104,6 +121,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             subtitle:
                 'Join PlayNepal to discover games, teammates, tournaments, and venues near you.',
           ),
+
           Expanded(
             child: AutofillGroup(
               child: Form(
@@ -121,7 +139,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       autofillHints: const [AutofillHints.name],
                       validator: AuthValidators.fullName,
                     ),
+
                     const SizedBox(height: 16),
+
                     AuthTextField(
                       controller: _emailController,
                       label: 'Email address',
@@ -132,7 +152,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       autofillHints: const [AutofillHints.email],
                       validator: AuthValidators.email,
                     ),
+
                     const SizedBox(height: 16),
+
                     AuthTextField(
                       controller: _phoneController,
                       label: 'Phone number',
@@ -156,7 +178,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 16),
+
                     AuthTextField(
                       controller: _passwordController,
                       label: 'Password',
@@ -164,30 +188,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       prefixIcon: Icons.lock_outline,
                       obscureText: _obscurePassword,
                       onToggleObscure: () {
-                        setState(() => _obscurePassword = !_obscurePassword);
+                        setState(() {
+                          _obscurePassword = !_obscurePassword;
+                        });
                       },
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.newPassword],
                       validator: AuthValidators.password,
                     ),
+
                     const SizedBox(height: 16),
+
                     AuthTextField(
                       controller: _confirmPasswordController,
                       label: 'Confirm password',
                       hint: 'Re-enter your password',
                       prefixIcon: Icons.lock_outline,
-                      obscureText: _obscureConfirm,
+                      obscureText: _obscureConfirmPassword,
                       onToggleObscure: () {
-                        setState(() => _obscureConfirm = !_obscureConfirm);
+                        setState(() {
+                          _obscureConfirmPassword = !_obscureConfirmPassword;
+                        });
                       },
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.newPassword],
-                      validator: (value) => AuthValidators.confirmPassword(
-                        value,
-                        _passwordController.text,
-                      ),
+                      validator: (value) {
+                        return AuthValidators.confirmPassword(
+                          value,
+                          _passwordController.text,
+                        );
+                      },
                     ),
+
                     const SizedBox(height: 12),
+
                     CheckboxListTile(
                       value: _acceptedTerms,
                       onChanged: _isLoading
@@ -204,6 +238,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         if (states.contains(WidgetState.selected)) {
                           return AppColors.pitch;
                         }
+
                         return null;
                       }),
                       title: const Text(
@@ -211,6 +246,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: TextStyle(fontSize: 14, color: AppColors.text),
                       ),
                     ),
+
                     if (_termsError != null)
                       Padding(
                         padding: const EdgeInsets.only(left: 12, bottom: 8),
@@ -222,6 +258,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                       ),
+
                     if (_formError != null) ...[
                       Text(
                         _formError!,
@@ -232,12 +269,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
+
                     PrimaryButton(
                       label: 'Create account',
                       isLoading: _isLoading,
                       onPressed: _submit,
                     ),
+
                     const SizedBox(height: 16),
+
                     Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -249,7 +289,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         TextButton(
                           onPressed: _isLoading
                               ? null
-                              : () => Navigator.of(context).pop(),
+                              : () {
+                                  Navigator.of(context).pop();
+                                },
                           child: const Text('Log in'),
                         ),
                       ],

@@ -62,10 +62,68 @@ const findUserByEmailOrPhone = async (email, phone) => {
   return null;
 };
 
+const findUserById = async (userId) => {
+  const [rows] = await db.execute(
+    `SELECT user_id, full_name, email, phone, role, profile_image, created_at
+     FROM users
+     WHERE user_id = ?`,
+    [userId]
+  );
+
+  return rows[0] || null;
+};
+
+const findUserByEmailOrPhoneExcludingUser = async (email, phone, excludeUserId) => {
+  if (email) {
+    const [rows] = await db.execute(
+      `SELECT user_id, email, phone
+       FROM users
+       WHERE LOWER(email) = LOWER(?) AND user_id != ?`,
+      [email.trim(), excludeUserId]
+    );
+    if (rows.length > 0) {
+      return { matchedField: "email" };
+    }
+  }
+
+  if (phone) {
+    const rawPhone = phone.trim();
+    const digitsOnly = rawPhone.replace(/\D/g, "");
+    const e164 = rawPhone.startsWith("+") ? rawPhone : `+977${digitsOnly.replace(/^977/, "")}`;
+    const localDigits = digitsOnly.startsWith("977") ? digitsOnly.slice(3) : digitsOnly;
+
+    const [rows] = await db.execute(
+      `SELECT user_id, email, phone
+       FROM users
+       WHERE (phone = ? OR phone = ? OR phone = ?) AND user_id != ?`,
+      [rawPhone, e164, localDigits, excludeUserId]
+    );
+    if (rows.length > 0) {
+      return { matchedField: "phone" };
+    }
+  }
+
+  return null;
+};
+
+const updateUser = async (userId, { fullName, email, phone }) => {
+  await db.execute(
+    `UPDATE users
+     SET full_name = ?, email = ?, phone = ?
+     WHERE user_id = ?`,
+    [fullName.trim(), email.trim().toLowerCase(), phone ? phone.trim() : null, userId]
+  );
+
+  return findUserById(userId);
+};
+
 module.exports = {
   createUser,
   findUserByEmail,
   findUserByPhone,
   findUserByIdentifier,
   findUserByEmailOrPhone,
+  findUserById,
+  findUserByEmailOrPhoneExcludingUser,
+  updateUser,
 };

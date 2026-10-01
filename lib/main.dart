@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
-import 'features/auth/services/mock_auth_service.dart';
+import 'features/auth/services/api_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // TODO(backend): Swap MockAuthService for a real HTTP AuthService
-  // once the PlayNepal API is available.
-  final authService = MockAuthService();
+  const authService = ApiAuthService();
 
   runApp(PlayNepalApp(authService: authService));
 }

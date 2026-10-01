@@ -49,19 +49,20 @@ const register = async (req, res) => {
 
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const identifier = req.body.identifier || req.body.email || req.body.phone;
+    const { password } = req.body;
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return res.status(400).json({
-        message: "Email and password are required",
+        message: "Email/phone and password are required",
       });
     }
 
-    const user = await userModel.findUserByEmail(email);
+    const user = await userModel.findUserByIdentifier(identifier);
 
     if (!user) {
       return res.status(401).json({
-        message: "Invalid email or password",
+        message: "Invalid email/phone or password",
       });
     }
 

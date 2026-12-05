@@ -44,6 +44,11 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Node.js backend
+# Node.js backend & Docker secrets / uploads
 backend/node_modules/
 backend/.env
+.env
+.env.*
+!.env.example
+backend/uploads/*
+!backend/uploads/.gitkeep

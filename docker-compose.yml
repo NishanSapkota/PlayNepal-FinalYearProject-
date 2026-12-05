@@ -1,0 +1,130 @@
+services:
+  # ----------------------------------------------------------------------------
+  # 1. MySQL Database Service
+  # ----------------------------------------------------------------------------
+  db:
+    image: mysql:8.0
+    container_name: playnepal-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-playnepal_db}
+      MYSQL_USER: ${DB_USER:-playnepal_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ChangeThisSecretDBPassword_2026!}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-ChangeThisSecretRootPassword_2026!}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      # Exposes MySQL port locally on 3307 to avoid conflict with existing local MySQL on 3306
+      - "${DB_PORT:-3307}:3306"
+    networks:
+      - playnepal-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-ChangeThisSecretRootPassword_2026!}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+
+  # ----------------------------------------------------------------------------
+  # 2. Backend REST API (Node.js / Express)
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: playnepal-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DB_HOST: db
+      DB_USER: ${DB_USER:-playnepal_user}
+      DB_PASSWORD: ${DB_PASSWORD:-ChangeThisSecretDBPassword_2026!}
+      DB_NAME: ${DB_NAME:-playnepal_db}
+      JWT_SECRET: ${JWT_SECRET:-ReplaceWithAStrongRandomSecret64CharactersLong_ExampleRandomKey_2026}
+      ESEWA_MERCHANT_PHONE: ${ESEWA_MERCHANT_PHONE:-9765833867}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - playnepal-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ----------------------------------------------------------------------------
+  # 3. Web Portal (Admin & Venue Owner Dashboard - React Vite SPA)
+  # ----------------------------------------------------------------------------
+  web:
+    build:
+      context: ./admin-web
+      dockerfile: Dockerfile
+    container_name: playnepal-web
+    restart: unless-stopped
+    networks:
+      - playnepal-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ----------------------------------------------------------------------------
+  # 4. Reverse Proxy Gateway (Nginx)
+  # ----------------------------------------------------------------------------
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: playnepal-gateway
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+      - uploads_data:/app/uploads:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_started
+    networks:
+      - playnepal-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+# ------------------------------------------------------------------------------
+# Persistent Docker Volumes
+# ------------------------------------------------------------------------------
+volumes:
+  db_data:
+    name: playnepal_db_data
+  uploads_data:
+    name: playnepal_uploads_data
+  certbot_conf:
+    name: playnepal_certbot_conf
+  certbot_www:
+    name: playnepal_certbot_www
+
+# ------------------------------------------------------------------------------
+# Internal Application Network
+# ------------------------------------------------------------------------------
+networks:
+  playnepal-network:
+    name: playnepal-network
+    driver: bridge

@@ -1,4 +1,9 @@
 const activityModel = require("../models/activityModel");
+const activityRequestModel = require("../models/activityRequestModel");
+const notificationModel = require("../models/notificationModel");
+const userModel = require("../models/userModel");
+const chatModel = require("../models/chatModel");
+const jwt = require("jsonwebtoken");
 
 const VALID_SPORT_TYPES = [
   "Futsal",
@@ -109,7 +114,29 @@ const createActivity = async (req, res) => {
 
 const getActivities = async (req, res) => {
   try {
-    const activities = await activityModel.getActivities();
+    const { sport } = req.query;
+
+    // Optional user identification from token if supplied
+    let currentUserId = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      try {
+        const token = authHeader.split(" ")[1];
+        const decoded = jwt.verify(
+          token,
+          process.env.JWT_SECRET || "default_jwt_secret_playnepal"
+        );
+        currentUserId = decoded.userId;
+      } catch (_) {
+        // Token invalid/expired - treat as unauthenticated
+      }
+    }
+
+    const activities = await activityModel.getActivities({
+      sport,
+      currentUserId,
+    });
+
     res.json({ activities });
   } catch (error) {
     console.error("Error fetching activities:", error);
@@ -119,7 +146,195 @@ const getActivities = async (req, res) => {
   }
 };
 
+const requestToJoin = async (req, res) => {
+  try {
+    const activityId = parseInt(req.params.id, 10);
+    const userId = parseInt(req.user.userId, 10);
+
+    if (isNaN(activityId)) {
+      return res.status(400).json({ message: "Invalid activity ID" });
+    }
+
+    const activity = await activityModel.getActivityById(activityId);
+    if (!activity) {
+      return res.status(404).json({ message: "Activity not found" });
+    }
+
+    // Validation: Creator cannot join their own activity
+    if (activity.creator_id === userId) {
+      return res.status(400).json({
+        message: "You are the organizer of this activity.",
+      });
+    }
+
+    // Validation: Activity must be open
+    if (activity.status !== "open") {
+      return res.status(400).json({
+        message: "This activity is no longer open for new requests.",
+      });
+    }
+
+    // Validation: Check if already full
+    const acceptedCount = await activityRequestModel.countAcceptedPlayers(activityId);
+    if (acceptedCount >= activity.players_needed) {
+      return res.status(400).json({
+        message: "This activity has already reached its required player limit.",
+      });
+    }
+
+    // Validation: Check if user already requested
+    const existing = await activityRequestModel.getRequestByActivityAndUser(activityId, userId);
+    if (existing) {
+      if (existing.status === "accepted") {
+        return res.status(409).json({ message: "You have already joined this activity." });
+      }
+      if (existing.status === "pending") {
+        return res.status(409).json({ message: "Your join request is already pending approval." });
+      }
+      return res.status(409).json({ message: "Your previous request was declined." });
+    }
+
+    const requestId = await activityRequestModel.createRequest(activityId, userId);
+
+    // Notify activity creator
+    try {
+      const applicant = await userModel.findUserById(userId);
+      const applicantName = applicant ? applicant.full_name : "A player";
+      await notificationModel.createNotification({
+        recipientType: "user",
+        recipientId: activity.creator_id,
+        title: "New Match Join Request",
+        message: `${applicantName} requested to join your match '${activity.title}'.`,
+        type: "match_requested",
+        referenceId: activityId,
+      });
+    } catch (notifErr) {
+      console.error("Failed to notify organizer of match request:", notifErr);
+    }
+
+    res.status(201).json({
+      message: "Join request submitted successfully. Waiting for organizer approval.",
+      requestId,
+      status: "pending",
+    });
+  } catch (error) {
+    console.error("Error submitting join request:", error);
+    res.status(500).json({ message: "Failed to submit join request" });
+  }
+};
+
+const getActivityRequests = async (req, res) => {
+  try {
+    const activityId = parseInt(req.params.id, 10);
+    const userId = parseInt(req.user.userId, 10);
+
+    if (isNaN(activityId)) {
+      return res.status(400).json({ message: "Invalid activity ID" });
+    }
+
+    const activity = await activityModel.getActivityById(activityId);
+    if (!activity) {
+      return res.status(404).json({ message: "Activity not found" });
+    }
+
+    // Only creator can view applicant requests
+    if (activity.creator_id !== userId) {
+      return res.status(403).json({
+        message: "Forbidden. Only the organizer can view join requests.",
+      });
+    }
+
+    const requests = await activityRequestModel.getRequestsByActivity(activityId);
+    res.json({ requests });
+  } catch (error) {
+    console.error("Error fetching activity requests:", error);
+    res.status(500).json({ message: "Failed to fetch join requests" });
+  }
+};
+
+const respondToRequest = async (req, res) => {
+  try {
+    const activityId = parseInt(req.params.id, 10);
+    const requestId = parseInt(req.params.requestId, 10);
+    const userId = parseInt(req.user.userId, 10);
+    const { status } = req.body;
+
+    if (isNaN(activityId) || isNaN(requestId)) {
+      return res.status(400).json({ message: "Invalid activity or request ID" });
+    }
+
+    if (!["accepted", "rejected"].includes(status)) {
+      return res.status(400).json({
+        message: "Status must be either 'accepted' or 'rejected'",
+      });
+    }
+
+    const activity = await activityModel.getActivityById(activityId);
+    if (!activity) {
+      return res.status(404).json({ message: "Activity not found" });
+    }
+
+    // Only creator can approve or decline
+    if (activity.creator_id !== userId) {
+      return res.status(403).json({
+        message: "Forbidden. Only the organizer can manage join requests.",
+      });
+    }
+
+    const request = await activityRequestModel.getRequestById(requestId);
+    if (!request || request.activity_id !== activityId) {
+      return res.status(404).json({ message: "Join request not found" });
+    }
+
+    const updated = await activityRequestModel.updateRequestStatus(requestId, status);
+
+    let chatGroup = null;
+    if (status === "accepted") {
+      try {
+        chatGroup = await chatModel.ensureGroupAndAddMember({
+          activityId,
+          activityTitle: activity.title,
+          hostId: activity.creator_id,
+          playerId: request.user_id,
+          playerName: request.full_name,
+        });
+      } catch (chatErr) {
+        console.error("Failed to create/add member to match chat group:", chatErr);
+      }
+    }
+
+    // Notify player that request was accepted or declined
+    try {
+      const isAccepted = status === "accepted";
+      await notificationModel.createNotification({
+        recipientType: "user",
+        recipientId: request.user_id,
+        title: `Match Request ${isAccepted ? "Accepted 🎉" : "Declined"}`,
+        message: isAccepted
+          ? `Your request to join '${activity.title}' was accepted! You have been added to the match group chat.`
+          : `Your request to join '${activity.title}' has been declined by the organizer.`,
+        type: isAccepted ? "match_accepted" : "match_rejected",
+        referenceId: activityId,
+      });
+    } catch (notifErr) {
+      console.error("Failed to notify user of match request status:", notifErr);
+    }
+
+    res.json({
+      message: `Join request ${status} successfully`,
+      request: updated,
+      chatGroupId: chatGroup ? chatGroup.group_id : null,
+    });
+  } catch (error) {
+    console.error("Error responding to join request:", error);
+    res.status(500).json({ message: "Failed to update request status" });
+  }
+};
+
 module.exports = {
   createActivity,
   getActivities,
+  requestToJoin,
+  getActivityRequests,
+  respondToRequest,
 };

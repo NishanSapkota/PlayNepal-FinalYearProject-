@@ -1,9 +1,5 @@
 const jwt = require("jsonwebtoken");
 
-/**
- * Authentication middleware that verifies JWT tokens from Authorization header.
- * Attaches decoded payload { userId, role } to req.user.
- */
 const authMiddleware = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -41,5 +37,26 @@ const authMiddleware = (req, res, next) => {
     });
   }
 };
+
+const optionalAuth = (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.split(" ")[1];
+      if (token) {
+        req.user = jwt.verify(
+          token,
+          process.env.JWT_SECRET || "default_jwt_secret_playnepal"
+        );
+      }
+    }
+  } catch (e) {
+    // Ignore invalid token for optional auth
+  }
+  next();
+};
+
+authMiddleware.authMiddleware = authMiddleware;
+authMiddleware.optionalAuth = optionalAuth;
 
 module.exports = authMiddleware;

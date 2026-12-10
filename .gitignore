@@ -52,3 +52,4 @@ backend/.env
 !.env.example
 backend/uploads/*
 !backend/uploads/.gitkeep
+submission_artefact/

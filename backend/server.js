@@ -40,6 +40,10 @@ if (fs.existsSync(webDistPath)) {
   app.use("/web", express.static(webDistPath));
 }
 
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", service: "playnepal-backend" });
+});
+
 app.get("/", (req, res) => {
   res.json({
     message: "PlayNepal backend is running",
@@ -72,7 +76,20 @@ app.use("/api/chats", chatRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log(`Web portal available at http://localhost:${PORT}/web`);
-});
+async function startServer() {
+  if (process.env.AUTO_INIT_DB === "true") {
+    try {
+      const { initDatabase } = require("./scripts/init_db");
+      await initDatabase();
+    } catch (err) {
+      console.error("Database auto-init warning:", err.message);
+    }
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Web portal available at http://localhost:${PORT}/web`);
+  });
+}
+
+startServer();

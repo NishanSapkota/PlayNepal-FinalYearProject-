@@ -301,3 +301,43 @@ docker compose down
 # DANGER: To remove containers AND delete all database data:
 # docker compose down -v
 ```
+
+---
+
+## ☁️ Part 6: Free Cloud Launch (Vercel + Render + Aiven MySQL + Android APK)
+
+Because PlayNepal runs a persistent Express API (`backend/`), local image uploads (`backend/uploads/`), and a MySQL database, **Vercel hosts the React Web Portal (`admin-web/`)**, while **Render** hosts `backend/` and **Aiven** (or Railway) hosts **MySQL**.
+
+### Step 1: Create Free Cloud MySQL (Aiven)
+1. Sign up at [aiven.io](https://aiven.io/) and create a **Free MySQL 8** service (database name is `defaultdb` by default).
+2. Copy the connection details (**Host**, **Port**, **User**, **Password**, **Database**) or the `mysql://...` **Service URI**.
+
+### Step 2: Deploy Backend API on Render
+1. Push this repository to GitHub (`git push -u origin main`).
+2. In [render.com](https://render.com/), choose **New + → Blueprint** (uses `render.yaml`), or **New + → Web Service** with:
+   - **Root Directory:** `backend`
+   - **Runtime:** `Docker` (uses `backend/Dockerfile`)
+   - **Health Check Path:** `/health`
+3. Add these **Environment Variables** in Render:
+   - `NODE_ENV` = `production`
+   - `PORT` = `5000`
+   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` *(or set `DATABASE_URL` directly from Aiven)*
+   - `DB_SSL` = `true`
+   - `AUTO_INIT_DB` = `true` *(automatically creates all 16 tables and default seed users on first boot)*
+   - `JWT_SECRET` = `<generate a strong random secret>`
+   - `CORS_ORIGIN` = `*` *(after Vercel deploys, set this to your exact `https://your-app.vercel.app` URL)*
+4. Deploy and copy your live backend URL (e.g., `https://playnepal-backend.onrender.com`). Verify `https://playnepal-backend.onrender.com/health` returns `{"status":"ok"}`.
+
+### Step 3: Deploy Web Portal on Vercel
+1. In [vercel.com](https://vercel.com/), click **Add New → Project** and import your GitHub repo.
+2. Set **Root Directory** to `admin-web` (Framework Preset: **Vite**). `admin-web/vercel.json` is already configured for React SPA routes.
+3. Add **Environment Variable**:
+   - `VITE_API_URL` = `https://playnepal-backend.onrender.com/api` *(replace with your Render URL)*
+4. Click **Deploy**. Your Admin & Venue Owner Portal is now live at `https://your-project.vercel.app`.
+
+### Step 4: Build & Share the Public Android APK
+Rebuild the release APK pointing directly to your Render HTTPS URL so anyone on any network can install and use the app immediately:
+```powershell
+flutter build apk --release --dart-define=API_URL=https://playnepal-backend.onrender.com/api
+```
+Share `build/app/outputs/flutter-apk/app-release.apk` via Google Drive, GitHub Releases, or WhatsApp. Users can also override the server URL anytime from the **Server** button on the Login Screen.

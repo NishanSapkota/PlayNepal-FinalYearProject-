@@ -1,4 +1,16 @@
-const API_BASE = '/api';
+const rawApiBase = (import.meta.env.VITE_API_URL || '/api').trim().replace(/\/+$/, '');
+export const API_BASE = rawApiBase.endsWith('/api') ? rawApiBase : `${rawApiBase}/api`;
+export const BACKEND_ORIGIN = API_BASE === '/api' ? '' : API_BASE.replace(/\/api$/, '');
+
+export const resolveMediaUrl = (url, fallbackUrl = '') => {
+  if (!url || !url.trim()) {
+    return fallbackUrl;
+  }
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  return `${BACKEND_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`;
+};
 
 export const getStoredAuth = () => {
   try {

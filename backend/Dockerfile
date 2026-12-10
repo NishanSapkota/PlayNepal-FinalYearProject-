@@ -28,9 +28,9 @@ USER node
 # Expose backend API port
 EXPOSE 5000
 
-# Container healthcheck testing the root status endpoint
+# Container healthcheck testing the /health status endpoint
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:5000/ > /dev/null || exit 1
+  CMD sh -c "wget -qO- http://127.0.0.1:${PORT:-5000}/health > /dev/null || exit 1"
 
 # dumb-init forwards SIGTERM/SIGINT signals cleanly to node
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]

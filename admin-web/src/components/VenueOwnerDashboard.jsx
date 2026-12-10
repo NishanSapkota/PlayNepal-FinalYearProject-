@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, resolveMediaUrl } from '../api';
 import {
   Building2,
   Trophy,
@@ -405,7 +405,7 @@ export default function VenueOwnerDashboard({ user }) {
                   >
                     <div style={{ display: 'flex', gap: '12px' }}>
                       <img
-                        src={v.image_url?.startsWith('/uploads') ? v.image_url : (v.image_url || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=400&q=80')}
+                        src={resolveMediaUrl(v.image_url, 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=400&q=80')}
                         alt={v.name}
                         style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover' }}
                       />
@@ -447,7 +447,7 @@ export default function VenueOwnerDashboard({ user }) {
 
                   {selectedVenue.image_url && (
                     <img
-                      src={selectedVenue.image_url.startsWith('/uploads') ? selectedVenue.image_url : selectedVenue.image_url}
+                      src={resolveMediaUrl(selectedVenue.image_url)}
                       alt={selectedVenue.name}
                       style={{ width: '100%', height: '220px', borderRadius: '12px', objectFit: 'cover', marginBottom: '20px' }}
                     />
@@ -715,7 +715,7 @@ export default function VenueOwnerDashboard({ user }) {
                   }}
                 >
                   <img
-                    src={t.banner_url?.startsWith('/uploads') ? t.banner_url : (t.banner_url || 'https://images.unsplash.com/photo-1518091043644-c1d4457512c6?auto=format&fit=crop&w=800&q=80')}
+                    src={resolveMediaUrl(t.banner_url, 'https://images.unsplash.com/photo-1518091043644-c1d4457512c6?auto=format&fit=crop&w=800&q=80')}
                     alt={t.name}
                     style={{ width: '100%', height: '160px', objectFit: 'cover' }}
                   />
